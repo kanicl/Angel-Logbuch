@@ -199,6 +199,9 @@
   .navItem{ padding:14px 12px; border-radius:8px; font-weight:800; font-size:15px; cursor:pointer;
     margin-bottom:4px; color:var(--text); }
   .navItem.active{ background:var(--text); color:#fff; }
+  .navLock{ margin-top:18px; padding:12px; border-top:2px solid var(--line-soft); font-size:13px;
+    font-weight:700; color:var(--text-dim); cursor:pointer; text-align:center; }
+  .navLock:active{ color:var(--rust); }
 
   /* Collapsible cards */
   details.card{ padding:0; }
@@ -233,7 +236,7 @@
   <h1>Angel-Logbuch</h1>
   <p>Zugangscode eingeben</p>
   <div class="card">
-    <div class="field"><label>Code</label><input type="text" id="lockCode" autocomplete="off" autocapitalize="off"></div>
+    <div class="field"><label>Code</label><input type="password" id="lockCode" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
     <button class="btn btn-brass" id="lockBtn">Freischalten</button>
     <div id="lockErr"></div>
   </div>
@@ -256,6 +259,7 @@
     <div class="navItem" data-tab="trips">History</div>
     <div class="navItem" data-tab="seekarte">Seekarte</div>
     <div class="navItem" data-tab="stats">Statistik</div>
+    <div class="navLock" id="navLockBtn">Gerät abmelden</div>
   </div>
 </div>
 
@@ -398,9 +402,12 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
 import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, writeBatch, query, where, getDocs,
   enableIndexedDbPersistence } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut,
+  setPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 
-const ACCESS_CODE='valle';
+// Kennung des gemeinsamen Familienkontos. Kein Geheimnis – das Passwort wird auf
+// dem Sperrbildschirm eingegeben und steht bewusst nirgends im Code.
+const AUTH_EMAIL='logbuch@fish-ahoi.firebaseapp.com';
 const K_UNLOCKED='anglog_unlocked', K_MIGRATED='anglog_migrated_fs_v1', K_TRIP='anglog_tripState';
 const K_ENTRIES_LEGACY='anglog_entries', K_BAITS_LEGACY='anglog_baitBox';
 const K_BAITGROUPS='anglog_baitGroups';
@@ -415,14 +422,47 @@ const entriesCol=collection(db,'entries'), baitsCol=collection(db,'baits'), wpCo
 
 function checkLock(){
   const ls=document.getElementById('lockScreen');
-  if(localStorage.getItem(K_UNLOCKED)==='1'){ ls.style.display='none'; boot(); return; }
-  ls.style.display='flex';
   const input=document.getElementById('lockCode'),btn=document.getElementById('lockBtn'),err=document.getElementById('lockErr');
-  const tryUnlock=()=>{
-    if(input.value.trim().toLowerCase()===ACCESS_CODE){ localStorage.setItem(K_UNLOCKED,'1'); ls.style.display='none'; boot(); }
-    else err.textContent='Falscher Code.'; };
+  localStorage.removeItem(K_UNLOCKED);   // alter rein kosmetischer Code-Merker
+  let booted=false;
+
+  // Die Anmeldung bleibt auf dem Gerät gespeichert – einmal pro Handy eingeben.
+  setPersistence(auth,browserLocalPersistence).catch(()=>{});
+
+  onAuthStateChanged(auth,u=>{
+    if(u&&!u.isAnonymous){
+      ls.style.display='none';
+      if(!booted){ booted=true; boot(); }
+    }else{
+      ls.style.display='flex';
+      setTimeout(()=>input.focus(),50);
+    } });
+
+  const tryUnlock=async()=>{
+    const code=input.value;
+    if(!code){ err.textContent='Bitte Code eingeben.'; return; }
+    btn.disabled=true; err.textContent='Prüfe…';
+    try{
+      await signInWithEmailAndPassword(auth,AUTH_EMAIL,code);
+      input.value=''; err.textContent='';   // onAuthStateChanged startet die App
+    }catch(e){
+      const c=e.code||'';
+      err.textContent =
+        /wrong-password|invalid-credential|invalid-login-credentials|user-not-found/.test(c) ? 'Falscher Code.' :
+        /too-many-requests/.test(c) ? 'Zu viele Versuche – kurz warten.' :
+        /network-request-failed/.test(c) ? 'Keine Verbindung. Der erste Zugang auf einem Gerät braucht Internet.' :
+        /operation-not-allowed/.test(c) ? 'Anmeldung in Firebase noch nicht eingerichtet (siehe SICHERHEIT.md).' :
+        'Anmeldung fehlgeschlagen ('+c+')';
+    }finally{ btn.disabled=false; } };
+
   btn.addEventListener('click',tryUnlock);
   input.addEventListener('keydown',e=>{ if(e.key==='Enter') tryUnlock(); }); }
+
+async function lockApp(){
+  stopGeoWatch();
+  await signOut(auth).catch(()=>{});
+  location.reload(); }
+window.lockApp=lockApp;
 
 const BAIT_TYPES=['Gummifisch','Wobbler','Spinner','Andere'];
 const SPECIES=['Hecht','Zander','Barsch','Andere'];
@@ -640,7 +680,6 @@ async function boot(){
   renderTripList(); renderStatsTab(); renderTripView();
   if(trip){ startTimer(); requestWake(); }
   try{
-    await signInAnonymously(auth);
     setSyncStatus('Verbunden · Köder & Trips synchronisieren automatisch');
     await migrateLegacyData();
   }catch(e){ setSyncStatus('Offline – wird synchronisiert, sobald online'); }
@@ -670,6 +709,9 @@ function openNav(){ document.getElementById('navPanel').classList.add('open'); }
 function closeNav(){ document.getElementById('navPanel').classList.remove('open'); }
 document.getElementById('menuBtn').addEventListener('click',openNav);
 document.getElementById('navScrim').addEventListener('click',closeNav);
+document.getElementById('navLockBtn').addEventListener('click',()=>{
+  if(trip){ toast('Erst den laufenden Trip beenden'); return; }
+  closeNav(); lockApp(); });
 
 // ================= TIEFENKARTE =================
 function depthPoints(){

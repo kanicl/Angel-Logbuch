@@ -1,0 +1,41 @@
+rules_version = '2';
+
+// Angel-Logbuch – Zugriffsregeln für Firestore (Projekt fish-ahoi)
+//
+// Vorher galt: jeder anonym angemeldete Besucher durfte alles lesen und schreiben.
+// Da die Firebase-Zugangsdaten zwangsläufig im öffentlich einsehbaren index.html
+// stehen, war die Datenbank damit für jeden offen, der die Adresse kennt.
+//
+// Jetzt gilt: nur das gemeinsame Familienkonto, angemeldet per E-Mail und Passwort.
+// Das Passwort steht nirgends im Code – es wird auf dem Sperrbildschirm eingegeben.
+//
+// Einspielen: Firebase-Konsole → Firestore Database → Regeln → Inhalt dieser
+// Datei einfügen → Veröffentlichen. Siehe SICHERHEIT.md für die Reihenfolge.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function familienkonto() {
+      return request.auth != null
+        && request.auth.token.email == 'logbuch@fish-ahoi.firebaseapp.com'
+        && request.auth.token.firebase.sign_in_provider == 'password';
+    }
+
+    match /entries/{eintrag} {
+      allow read, write: if familienkonto();
+    }
+
+    match /baits/{koeder} {
+      allow read, write: if familienkonto();
+    }
+
+    match /waypoints/{punkt} {
+      allow read, write: if familienkonto();
+    }
+
+    // Alles Übrige bleibt zu.
+    match /{pfad=**} {
+      allow read, write: if false;
+    }
+  }
+}
