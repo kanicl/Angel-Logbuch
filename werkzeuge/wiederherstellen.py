@@ -9,7 +9,7 @@ zurück – mit den Original-IDs, also verlustfrei und wiederholbar.
 Es legt Dokumente an bzw. überschreibt sie. Es löscht nie etwas.
 
   Probelauf (schreibt nichts):
-    python3 werkzeuge/wiederherstellen.py ~/Documents/Urlaub/Schweden/Logs/angel-logbuch_vollstaendig_2026-12-21.json
+    python3 werkzeuge/wiederherstellen.py <pfad>/angel-logbuch_vollstaendig_<datum>.json
 
   Tatsächlich zurückschreiben:
     python3 werkzeuge/wiederherstellen.py <datei.json> --schreiben

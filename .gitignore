@@ -1,0 +1,4 @@
+# Nur lokal – nie veröffentlichen (das Repo ist öffentlich)
+privat/
+*.csv
+angel-logbuch_*.json

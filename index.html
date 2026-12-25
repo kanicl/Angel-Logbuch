@@ -451,7 +451,7 @@ function checkLock(){
         /wrong-password|invalid-credential|invalid-login-credentials|user-not-found/.test(c) ? 'Falscher Code.' :
         /too-many-requests/.test(c) ? 'Zu viele Versuche – kurz warten.' :
         /network-request-failed/.test(c) ? 'Keine Verbindung. Der erste Zugang auf einem Gerät braucht Internet.' :
-        /operation-not-allowed/.test(c) ? 'Anmeldung in Firebase noch nicht eingerichtet (siehe SICHERHEIT.md).' :
+        /operation-not-allowed/.test(c) ? 'Anmeldung in Firebase noch nicht eingerichtet.' :
         'Anmeldung fehlgeschlagen ('+c+')';
     }finally{ btn.disabled=false; } };
 
